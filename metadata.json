@@ -1,0 +1,6 @@
+{
+  "name": "OSEF-RDC — Observatoire de la Situation des Enfants et des Femmes",
+  "description": "Plateforme institutionnelle d'OSEF-RDC (Protéger – Défendre – Accompagner) : actions humanitaires dans l'Est de la RDC, domaines d'intervention, projets, publications et espace d'administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
