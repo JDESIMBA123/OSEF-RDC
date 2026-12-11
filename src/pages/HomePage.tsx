@@ -109,45 +109,51 @@ export function HomePage() {
       {/* 1. IMMERSIVE HERO + DARK DOMAINS BAND */}
       <div className="bg-[#0A192F] text-white">
         {/* Hero Banner */}
-        <section className="relative flex items-center pt-28 pb-12 sm:pt-30 sm:pb-14 md:pt-24 md:pb-16 lg:min-h-[580px] lg:pt-24 lg:pb-18 overflow-hidden">
+        <section className="relative bg-[#071324] overflow-hidden pt-28 pb-10 md:pt-24 md:pb-16 lg:min-h-[580px] lg:pt-24 lg:pb-18 flex items-center">
+          {/* Background photography: complete uncropped image on mobile, full-bleed on tablet/PC */}
           <SafeImage
             src="/src/assets/images/osef-official/sensibilisation-communautaire.jpg"
             alt="Équipe OSEF-RDC en sensibilisation communautaire au Sud-Kivu"
-            className="absolute inset-0 w-full h-full object-cover object-center"
+            className="absolute inset-x-0 top-24 bottom-0 md:inset-0 w-full h-[calc(100%-6rem)] md:h-full object-contain object-center md:object-cover md:object-[center_30%]"
             fallbackTitle="OSEF-RDC · Sud-Kivu & Nord-Kivu"
           />
+          {/* Rich deep dark atmospheric gradient (left depth + dramatic contrast on both phone and PC) */}
           <div
-            className="absolute inset-0 bg-gradient-to-r from-[#071324]/95 via-[#0A192F]/82 to-[#0A192F]/40"
+            className="absolute inset-0 bg-gradient-to-r from-[#071324]/88 via-[#0A192F]/62 to-[#0A192F]/30 md:from-[#071324]/95 md:via-[#0A192F]/82 md:to-[#0A192F]/40"
             aria-hidden="true"
           />
           <div
-            className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0A192F] to-transparent"
+            className="md:hidden absolute inset-x-0 top-20 h-20 bg-gradient-to-b from-[#071324] via-[#071324]/60 to-transparent"
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0A192F] via-[#0A192F]/70 to-transparent"
             aria-hidden="true"
           />
 
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl space-y-6">
+            <div className="max-w-2xl space-y-4 sm:space-y-6 drop-shadow-[0_2px_10px_rgba(7,19,36,0.75)]">
               <p className="text-xs font-sans font-semibold uppercase tracking-[0.16em] text-[#F5B82E]">
                 {settings?.orgName || 'Observatoire de la Situation des Enfants et des Femmes'} · Fondé le{' '}
                 {settings?.foundedDate || '15 août 2018'}
               </p>
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold text-white leading-[1.08] tracking-tight">
+              <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-semibold text-white leading-[1.08] tracking-tight">
                 {settings?.heroTitle || 'Protéger – Défendre – Accompagner'}
               </h1>
-              <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
+              <p className="text-sm sm:text-lg text-slate-100 leading-relaxed max-w-xl">
                 {settings?.heroSubtitle}
               </p>
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-1 sm:pt-2">
                 <Link
                   to="/a-propos"
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#F5B82E] px-6 py-3 text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#F5B82E] px-5 py-2.5 sm:px-6 sm:py-3 text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap shrink-0"
                 >
                   Découvrir OSEF-RDC
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
                   to="/domaines-intervention"
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#0A192F]/60 backdrop-blur-sm border border-white/40 px-6 py-3 text-sm font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0A192F]/65 backdrop-blur-sm border border-white/40 px-5 py-2.5 sm:px-6 sm:py-3 text-sm font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
                 >
                   Nos interventions
                 </Link>
