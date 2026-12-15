@@ -13,27 +13,83 @@ import type {
   GalleryItem,
   InstitutionalSection,
   InterventionDomain,
+  NewsletterCampaign,
   NewsletterSubscriber,
+  OrganizationSocialAccountPublic,
   PartnerItem,
   ProjectItem,
   PublicSiteData,
   SiteSettings,
+  SocialDispatchHistoryEntry,
+  SocialPermissions,
+  SocialPublishRequest,
   UserRole,
   ZoneLocality,
 } from '../src/types/osef.ts';
 
 export interface StoredAdminUser extends AdminUserPublic {
   passwordHash: string;
+  sessionVersion?: number;
   resetTokenHash?: string;
   resetTokenExpiresAt?: number;
   inviteTokenHash?: string;
   inviteTokenExpiresAt?: number;
 }
 
+export interface StoredAdminSession {
+  id: string;
+  tokenHash: string;
+  userId: string;
+  email: string;
+  role: UserRole;
+  sessionVersion: number;
+  createdAt: string;
+  lastUsedAt: string;
+}
+
+export interface StoredUploadedFile {
+  fileName: string;
+  mimeType: string;
+  base64: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface ServerIntegrations {
+  fbPageId?: string;
+  fbPageAccessToken?: string;
+  linkedinOrgUrn?: string;
+  linkedinAccessToken?: string;
+  socialWebhookUrl?: string;
+  socialWebhookSecret?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpSecure?: boolean;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom?: string;
+  resendApiKey?: string;
+}
+
+export interface StoredOrganizationSocialAccount extends OrganizationSocialAccountPublic {
+  accessToken?: string;
+  apiKey?: string;
+  apiSecret?: string;
+  accessTokenSecret?: string;
+  webhookSecret?: string;
+}
+
 export interface DatabaseState extends PublicSiteData {
   users: StoredAdminUser[];
+  adminSessions?: StoredAdminSession[];
+  uploadedFiles?: StoredUploadedFile[];
   messages: ContactMessage[];
   subscribers: NewsletterSubscriber[];
+  newsletterCampaigns?: NewsletterCampaign[];
+  serverIntegrations?: ServerIntegrations;
+  socialAccounts?: StoredOrganizationSocialAccount[];
+  socialPublishRequests?: SocialPublishRequest[];
+  socialDispatchHistory?: SocialDispatchHistoryEntry[];
   activityLog: ActivityLogEntry[];
 }
 
@@ -110,6 +166,25 @@ function createInitialState(): DatabaseState {
       linkedin: '',
       twitter: 'https://x.com/OSEFRDC',
       whatsapp: 'https://whatsapp.com/channel/0029Vb7Ew6H47XeDSXaRLi2A',
+    },
+    donationInfo: {
+      introText:
+        "Votre soutien contribue directement à la protection des enfants, à l'autonomisation des femmes et à l'accompagnement des communautés vulnérables au Sud-Kivu et au Nord-Kivu.",
+      airtelMoneyNumber: '+243 999 864 008',
+      airtelMoneyName: '',
+      mpesaNumber: '+243 812 233 827',
+      mpesaName: '',
+      mobileMoneyProvider: '',
+      mobileMoneyNumber: '',
+      mobileMoneyName: '',
+      bankName: '',
+      accountHolder: '',
+      accountNumber: '',
+      iban: '',
+      swiftBic: '',
+      currency: '',
+      branchAddress: '',
+      additionalNote: '',
     },
   };
 
@@ -588,6 +663,60 @@ function createInitialState(): DatabaseState {
     },
   ];
 
+  const starterCampaign: NewsletterCampaign = {
+    id: 'nl-modele-journal-hebdo',
+    templateStyle: 'journal_hebdo',
+    editionLabel: 'Le Journal Hebdomadaire · Édition N° 01',
+    subject: 'Résumé hebdomadaire de nos activités — OSEF-RDC',
+    preheader:
+      'Le point complet sur les actions publiées cette semaine au Sud-Kivu et au Nord-Kivu.',
+    heroImageUrl: '/src/assets/images/osef-official/sensibilisation-communautaire.jpg',
+    greeting: 'Chers partenaires, membres et abonnés d’OSEF-RDC,',
+    introText:
+      'Retrouvez chaque semaine l’essentiel de nos interventions de terrain, formations et actions de protection publiées sur notre plateforme officielle.',
+    mainTitle: 'Bilan hebdomadaire : nos équipes mobilisées auprès des communautés',
+    mainBody:
+      "Au cours de la semaine écoulée, nos équipes basées à Uvira et Bukavu ont poursuivi les séances de sensibilisation communautaire, d'encadrement des jeunes et d'accompagnement des femmes et enfants vulnérables.\n\nConsultez ci-dessous les articles publiés cette semaine ainsi que les liens directs vers les rapports complets sur notre site.",
+    featuredArticleIds: articles.slice(0, 2).map((a) => a.id),
+    ctaLabel: 'Lire toutes nos publications de la semaine',
+    ctaUrl: '/publications',
+    footerNote:
+      "OSEF-RDC — Protéger – Défendre – Accompagner · Siège social : Uvira, Sud-Kivu, RDC.",
+    status: 'brouillon',
+    weeklyRecurrence: 'hebdomadaire',
+    sentCount: 0,
+    failedCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const magazineCampaign: NewsletterCampaign = {
+    id: 'nl-modele-magazine-programme',
+    templateStyle: 'magazine_alterne',
+    editionLabel: 'OSEF & VOUS · Édition Magazine',
+    subject: 'À découvrir cette semaine : protection, autonomisation et terrain',
+    preheader:
+      'Des récits de terrain illustrés et des conseils pratiques issus de nos programmes au Kivu.',
+    heroImageUrl: '/src/assets/images/osef-official/encadrement-jeunes.jpg',
+    greeting: 'Bonjour chers abonnés,',
+    introText:
+      'Parcourez nos actions récentes en un coup d’œil grâce à ce format visuel optimisé pour ordinateur et téléphone.',
+    mainTitle: 'Comment nos programmes renforcent la résilience locale ?',
+    mainBody:
+      'Chaque article ci-dessous vous donne accès directement à nos témoignages, fiches projets et moyens de soutenir nos interventions.',
+    featuredArticleIds: articles.slice(0, 3).map((a) => a.id),
+    ctaLabel: 'Soutenir nos actions sur le terrain',
+    ctaUrl: '/faire-un-don',
+    footerNote:
+      "OSEF-RDC — Protéger – Défendre – Accompagner · Siège social : Uvira, Sud-Kivu, RDC.",
+    status: 'brouillon',
+    weeklyRecurrence: 'aucune',
+    sentCount: 0,
+    failedCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+
   return {
     settings,
     institutionalSections,
@@ -602,6 +731,11 @@ function createInitialState(): DatabaseState {
     users: [],
     messages: [],
     subscribers: [],
+    newsletterCampaigns: [starterCampaign, magazineCampaign],
+    serverIntegrations: {},
+    socialAccounts: [],
+    socialPublishRequests: [],
+    socialDispatchHistory: [],
     activityLog: [],
   };
 }
@@ -635,6 +769,109 @@ function syncOfficialBaselineIfEmpty(state: DatabaseState): boolean {
     };
     state.settings.headquarters = defaults.settings.headquarters;
     state.settings.phone = defaults.settings.phone;
+    changed = true;
+  }
+  if (!state.settings.donationInfo) {
+    state.settings.donationInfo = defaults.settings.donationInfo;
+    changed = true;
+  } else {
+    if (!state.settings.donationInfo.airtelMoneyNumber) {
+      state.settings.donationInfo.airtelMoneyNumber = '+243 999 864 008';
+      changed = true;
+    }
+    if (!state.settings.donationInfo.mpesaNumber) {
+      state.settings.donationInfo.mpesaNumber = '+243 812 233 827';
+      changed = true;
+    }
+  }
+  if (!state.newsletterCampaigns || state.newsletterCampaigns.length === 0) {
+    state.newsletterCampaigns = defaults.newsletterCampaigns;
+    changed = true;
+  } else {
+    for (const camp of state.newsletterCampaigns) {
+      if (!camp.templateStyle) {
+        camp.templateStyle = 'journal_hebdo';
+        changed = true;
+      }
+    }
+    const hasMagazineStarter = state.newsletterCampaigns.some(
+      (c) => c.id === 'nl-modele-magazine-programme' || c.templateStyle === 'magazine_alterne',
+    );
+    if (!hasMagazineStarter && defaults.newsletterCampaigns?.[1]) {
+      state.newsletterCampaigns.push(defaults.newsletterCampaigns[1]);
+      changed = true;
+    }
+  }
+  if (!state.serverIntegrations) {
+    state.serverIntegrations = {};
+    changed = true;
+  }
+  if (!state.socialAccounts) {
+    state.socialAccounts = [];
+    const legacy = state.serverIntegrations;
+    const nowIso = new Date().toISOString();
+    if (legacy.fbPageId && legacy.fbPageAccessToken) {
+      state.socialAccounts.push({
+        id: 'org-acc-fb-legacy',
+        platform: 'facebook',
+        accountName: `Page Facebook OSEF-RDC (${legacy.fbPageId})`,
+        externalId: legacy.fbPageId,
+        pageUrl: `https://www.facebook.com/${encodeURIComponent(legacy.fbPageId)}`,
+        active: true,
+        connectedByUserId: 'system',
+        connectedByName: 'Organisation OSEF-RDC',
+        connectedByEmail: state.settings.email || 'admin@osef-rdc.org',
+        connectedAt: nowIso,
+        accessToken: legacy.fbPageAccessToken,
+      });
+    }
+    if (legacy.linkedinOrgUrn && legacy.linkedinAccessToken) {
+      state.socialAccounts.push({
+        id: 'org-acc-li-legacy',
+        platform: 'linkedin',
+        accountName: `Page LinkedIn OSEF-RDC`,
+        externalId: legacy.linkedinOrgUrn,
+        active: true,
+        connectedByUserId: 'system',
+        connectedByName: 'Organisation OSEF-RDC',
+        connectedByEmail: state.settings.email || 'admin@osef-rdc.org',
+        connectedAt: nowIso,
+        accessToken: legacy.linkedinAccessToken,
+      });
+    }
+    if (legacy.socialWebhookUrl) {
+      state.socialAccounts.push({
+        id: 'org-acc-wh-legacy',
+        platform: 'webhook',
+        accountName: 'Webhook multi-réseaux OSEF-RDC',
+        externalId: legacy.socialWebhookUrl,
+        active: true,
+        connectedByUserId: 'system',
+        connectedByName: 'Organisation OSEF-RDC',
+        connectedByEmail: state.settings.email || 'admin@osef-rdc.org',
+        connectedAt: nowIso,
+        webhookSecret: legacy.socialWebhookSecret,
+      });
+    }
+    changed = true;
+  }
+  if (!state.socialPublishRequests) {
+    state.socialPublishRequests = [];
+    changed = true;
+  }
+  if (!state.socialDispatchHistory) {
+    state.socialDispatchHistory = [];
+    for (const art of state.articles) {
+      for (const rec of art.socialDispatches || []) {
+        state.socialDispatchHistory.push({
+          ...rec,
+          status: rec.status || 'succes',
+          articleId: art.id,
+          articleTitle: art.title,
+          articleSlug: art.slug,
+        });
+      }
+    }
     changed = true;
   }
   const expSec = state.institutionalSections.find((s) => s.key === 'experience_institutionnelle');
@@ -697,15 +934,26 @@ function saveLocalState(state: DatabaseState): void {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
+let cachedSupabaseState: DatabaseState | null = null;
+let cachedSupabaseAt = 0;
+const SUPABASE_CACHE_TTL_MS = 4000;
+
+export function isCloudDatabaseConfigured(): boolean {
+  return Boolean(process.env['SUPABASE_URL'] && process.env['SUPABASE_SERVICE_ROLE_KEY']);
+}
+
 /**
  * Note on Supabase adapter:
  * When SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided, `getSupabaseAdminClient()`
- * connects to PostgreSQL. For synchronized relational persistence in this preview runtime
+ * connects to PostgreSQL. For synchronized persistence in preview runtime
  * when external Supabase keys are absent, state is persisted atomically on disk in `data/osef-db.json`.
  */
 export async function getFullState(): Promise<DatabaseState> {
   const supabase = getSupabaseAdminClient();
   if (supabase) {
+    if (cachedSupabaseState && Date.now() - cachedSupabaseAt < SUPABASE_CACHE_TTL_MS) {
+      return cachedSupabaseState;
+    }
     try {
       const { data, error } = await supabase
         .from('osef_app_state')
@@ -713,12 +961,23 @@ export async function getFullState(): Promise<DatabaseState> {
         .eq('id', 'primary')
         .maybeSingle();
       if (!error && data?.payload) {
-        return data.payload as DatabaseState;
+        cachedSupabaseState = data.payload as DatabaseState;
+        cachedSupabaseAt = Date.now();
+        return cachedSupabaseState;
       }
       if (!error && !data) {
-        const initial = createInitialState();
-        await supabase.from('osef_app_state').upsert({ id: 'primary', payload: initial });
-        return initial;
+        const localOrSeed = loadLocalState();
+        const { error: upsertErr } = await supabase
+          .from('osef_app_state')
+          .upsert({ id: 'primary', payload: localOrSeed, updated_at: new Date().toISOString() });
+        if (!upsertErr) {
+          cachedSupabaseState = localOrSeed;
+          cachedSupabaseAt = Date.now();
+        }
+        return localOrSeed;
+      }
+      if (error) {
+        console.error('Supabase read error (table osef_app_state):', error.message);
       }
     } catch (err) {
       console.error('Supabase read fallback to local persistent store:', err);
@@ -727,29 +986,40 @@ export async function getFullState(): Promise<DatabaseState> {
   return loadLocalState();
 }
 
-export async function commitState(
+let commitQueue: Promise<unknown> = Promise.resolve();
+
+export function commitState(
   mutator: (state: DatabaseState) => DatabaseState | void,
 ): Promise<DatabaseState> {
-  const current = await getFullState();
-  const cloned = structuredClone(current);
-  const next = mutator(cloned) ?? cloned;
+  const task = commitQueue.then(async () => {
+    cachedSupabaseAt = 0;
+    const current = await getFullState();
+    const cloned = structuredClone(current);
+    const next = mutator(cloned) ?? cloned;
 
-  const supabase = getSupabaseAdminClient();
-  if (supabase) {
-    try {
-      const { error } = await supabase
-        .from('osef_app_state')
-        .upsert({ id: 'primary', payload: next, updated_at: new Date().toISOString() });
-      if (error) {
-        console.error('Supabase commit error:', error);
+    const supabase = getSupabaseAdminClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('osef_app_state')
+          .upsert({ id: 'primary', payload: next, updated_at: new Date().toISOString() });
+        if (error) {
+          console.error('Supabase commit error:', error);
+        } else {
+          cachedSupabaseState = next;
+          cachedSupabaseAt = Date.now();
+        }
+      } catch (err) {
+        console.error('Supabase commit exception:', err);
       }
-    } catch (err) {
-      console.error('Supabase commit exception:', err);
     }
-  }
 
-  saveLocalState(next);
-  return next;
+    saveLocalState(next);
+    return next;
+  });
+
+  commitQueue = task.catch(() => {});
+  return task;
 }
 
 export function appendActivity(
@@ -798,10 +1068,13 @@ export function buildDashboardStats(state: DatabaseState): AdminDashboardStats {
     en_preparation: state.projects.filter((p) => p.status === 'en_preparation').length,
   };
 
+  const totalArticleViews = state.articles.reduce((sum, art) => sum + (art.viewsCount || 0), 0);
+
   return {
     projectsCount: state.projects.length,
     projectsByStatus,
     articlesCount: state.articles.length,
+    totalArticleViews,
     partnersCount: state.partners.length,
     messagesCount: state.messages.length,
     unreadMessagesCount: state.messages.filter((m) => m.status === 'nouveau').length,
@@ -813,7 +1086,117 @@ export function buildDashboardStats(state: DatabaseState): AdminDashboardStats {
   };
 }
 
-export function sanitizeUser(user: StoredAdminUser): AdminUserPublic {
+export function buildTokenHint(secret?: string): string | undefined {
+  if (!secret || !secret.trim()) return undefined;
+  const trimmed = secret.trim();
+  if (trimmed.length <= 6) return '••••••';
+  return `••••${trimmed.slice(-4)}`;
+}
+
+export function resolveUserSocialPermissions(
+  role: UserRole,
+  custom?: Partial<SocialPermissions>,
+): SocialPermissions {
+  if (role === 'super_admin') {
+    return {
+      canConnectAccounts: true,
+      canPublishDirect: true,
+      canScheduleOrSubmit: true,
+      canManagePermissions: true,
+      canViewAllHistory: true,
+      allowedSocialAccountIds: 'all',
+    };
+  }
+
+  const defaultsByRole: Record<Exclude<UserRole, 'super_admin'>, SocialPermissions> = {
+    admin: {
+      canConnectAccounts: true,
+      canPublishDirect: true,
+      canScheduleOrSubmit: true,
+      canManagePermissions: false,
+      canViewAllHistory: true,
+      allowedSocialAccountIds: 'all',
+    },
+    comm_manager: {
+      canConnectAccounts: false,
+      canPublishDirect: false,
+      canScheduleOrSubmit: true,
+      canManagePermissions: false,
+      canViewAllHistory: true,
+      allowedSocialAccountIds: 'all',
+    },
+    editor: {
+      canConnectAccounts: false,
+      canPublishDirect: false,
+      canScheduleOrSubmit: true,
+      canManagePermissions: false,
+      canViewAllHistory: false,
+      allowedSocialAccountIds: 'all',
+    },
+  };
+
+  const base = defaultsByRole[role];
+  const allowedSocialAccountIds =
+    custom?.allowedSocialAccountIds === 'all'
+      ? 'all'
+      : Array.isArray(custom?.allowedSocialAccountIds)
+        ? custom.allowedSocialAccountIds.map((id) => String(id)).filter(Boolean)
+        : base.allowedSocialAccountIds;
+
+  return {
+    canConnectAccounts:
+      typeof custom?.canConnectAccounts === 'boolean'
+        ? custom.canConnectAccounts
+        : base.canConnectAccounts,
+    canPublishDirect:
+      typeof custom?.canPublishDirect === 'boolean'
+        ? custom.canPublishDirect
+        : base.canPublishDirect,
+    canScheduleOrSubmit:
+      typeof custom?.canScheduleOrSubmit === 'boolean'
+        ? custom.canScheduleOrSubmit
+        : base.canScheduleOrSubmit,
+    canManagePermissions: false,
+    canViewAllHistory:
+      typeof custom?.canViewAllHistory === 'boolean'
+        ? custom.canViewAllHistory
+        : base.canViewAllHistory,
+    allowedSocialAccountIds,
+  };
+}
+
+export function sanitizeSocialAccount(
+  acc: StoredOrganizationSocialAccount,
+): OrganizationSocialAccountPublic {
+  const secretValue = acc.accessToken || acc.webhookSecret || acc.apiKey || '';
+  return {
+    id: acc.id,
+    platform: acc.platform,
+    accountName: acc.accountName,
+    externalId: acc.externalId,
+    pageUrl: acc.pageUrl,
+    active: acc.active,
+    connectedByUserId: acc.connectedByUserId,
+    connectedByName: acc.connectedByName,
+    connectedByEmail: acc.connectedByEmail,
+    connectedAt: acc.connectedAt,
+    lastVerifiedAt: acc.lastVerifiedAt,
+    lastVerificationStatus: acc.lastVerificationStatus,
+    lastVerificationDetail: acc.lastVerificationDetail,
+    tokenHint: buildTokenHint(secretValue),
+    isEnvManaged: acc.isEnvManaged,
+  };
+}
+
+export function sanitizeUser(
+  user: StoredAdminUser,
+  sessions?: StoredAdminSession[],
+): AdminUserPublic {
+  const activeSessionsCount = sessions
+    ? sessions.filter(
+        (s) => s.userId === user.id && s.sessionVersion === (user.sessionVersion ?? 1),
+      ).length
+    : undefined;
   return {
     id: user.id,
     fullName: user.fullName,
@@ -822,6 +1205,8 @@ export function sanitizeUser(user: StoredAdminUser): AdminUserPublic {
     active: user.active,
     approvalStatus: user.approvalStatus ?? (user.active ? 'active' : 'pending_approval'),
     requestNote: user.requestNote,
+    socialPermissions: resolveUserSocialPermissions(user.role, user.socialPermissions),
+    activeSessionsCount,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
   };

@@ -1,13 +1,16 @@
+import { useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, FileDown, Share2, User } from 'lucide-react';
+import { ArrowLeft, Calendar, FileDown, User } from 'lucide-react';
 import { PublicLayout } from '../components/Layout';
 import { SafeImage } from '../components/SafeImage';
 import { SeoHead } from '../components/SeoHead';
+import { SocialShareBar } from '../components/SocialShareBar';
 import { useSiteData } from '../context/SiteContext';
 
 export function ArticleDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { data, loading } = useSiteData();
+  const trackedSlugRef = useRef<string | null>(null);
 
   const article = data?.articles.find((a) => a.slug === slug);
   const category = data?.categories.find((c) => c.id === article?.categoryId);
@@ -16,7 +19,18 @@ export function ArticleDetailPage() {
     .filter((a) => a.id !== article?.id)
     .slice(0, 3);
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const currentUrl = article ? `${origin}/publications/${article.slug}` : '';
+
+  useEffect(() => {
+    if (!article?.slug) return;
+    if (trackedSlugRef.current === article.slug) return;
+    trackedSlugRef.current = article.slug;
+
+    fetch(`/api/public/articles/${encodeURIComponent(article.slug)}/view`, {
+      method: 'POST',
+    }).catch(() => {});
+  }, [article?.slug]);
 
   if (!loading && !article) {
     return (
@@ -62,25 +76,34 @@ export function ArticleDetailPage() {
               <h1 className="font-serif text-3xl sm:text-5xl font-semibold text-[#0F3460] leading-tight">
                 {article.title}
               </h1>
-              <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-500 pt-1">
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <Calendar className="w-4 h-4" />
-                  {article.publishedAt}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <User className="w-4 h-4" />
-                  {article.authorName}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Calendar className="w-4 h-4" />
+                    {article.publishedAt}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <User className="w-4 h-4" />
+                    {article.authorName}
+                  </span>
+                </div>
+
+                <SocialShareBar
+                  title={article.title}
+                  url={currentUrl}
+                  excerpt={article.excerpt}
+                  compact
+                />
               </div>
             </header>
 
             {article.coverImageUrl && (
-              <div className="rounded-xl overflow-hidden border border-slate-200 bg-white aspect-[16/9]">
+              <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-900/5 flex items-center justify-center">
                 <SafeImage
                   src={article.coverImageUrl}
                   alt={article.title}
-                  className="w-full h-full object-cover"
+                  className="w-full max-h-[540px] object-contain"
                   fallbackTitle={article.title}
                 />
               </div>
@@ -105,38 +128,13 @@ export function ArticleDetailPage() {
                 </div>
               )}
 
-              {/* Social Share: WhatsApp, Facebook, LinkedIn */}
-              <div className="border-t border-slate-200 pt-6 flex flex-wrap items-center justify-between gap-4">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
-                  <Share2 className="w-4 h-4 text-[#0F3460]" />
-                  Partager cette publication :
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={`https://wa.me/?text=${encodeURIComponent(`${article.title} — ${currentUrl}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    WhatsApp
-                  </a>
-                  <a
-                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(currentUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Facebook
-                  </a>
-                  <a
-                    href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(currentUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    LinkedIn
-                  </a>
-                </div>
+              {/* Social Share: Facebook, WhatsApp, LinkedIn, X, Copier le lien */}
+              <div className="border-t border-slate-200 pt-6">
+                <SocialShareBar
+                  title={article.title}
+                  url={currentUrl}
+                  excerpt={article.excerpt}
+                />
               </div>
             </div>
 

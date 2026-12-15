@@ -7,6 +7,7 @@ import { ArticleDetailPage } from './pages/ArticleDetailPage';
 import { ContactPage } from './pages/ContactPage';
 import { DomainDetailPage } from './pages/DomainDetailPage';
 import { DomainsPage } from './pages/DomainsPage';
+import { DonatePage } from './pages/DonatePage';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
 import { NewsletterUnsubscribePage } from './pages/NewsletterUnsubscribePage';
@@ -54,6 +55,7 @@ export default function App() {
             <Route path="/partenaires" element={<PartnersPage />} />
             <Route path="/galerie" element={<GalleryPage />} />
             <Route path="/zones-intervention" element={<ZonesPage />} />
+            <Route path="/faire-un-don" element={<DonatePage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/newsletter/desinscription" element={<NewsletterUnsubscribePage />} />
             <Route path="/admin/login" element={<AdminLoginPage />} />

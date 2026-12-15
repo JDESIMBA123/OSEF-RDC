@@ -1,25 +1,44 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Send, Share2, X } from 'lucide-react';
-import type { ArticleItem } from '../../types/osef';
-
-interface ConnectorsStatus {
-  facebookConfigured: boolean;
-  linkedinConfigured: boolean;
-  webhookConfigured: boolean;
-}
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  Plus,
+  Send,
+  Share2,
+  X,
+} from 'lucide-react';
+import type {
+  ArticleItem,
+  OrganizationSocialAccountPublic,
+  SocialPermissions,
+  SocialPlatform,
+  UserRole,
+} from '../../types/osef';
+import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from './SocialHubPanel';
 
 interface SocialPublishModalProps {
   article: ArticleItem;
   categoryName: string;
+  userRole: UserRole;
   adminFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onClose: () => void;
   onRefresh: () => Promise<void>;
   notify: (msg: string, isError?: boolean) => void;
 }
 
+interface ConnectorsResponse {
+  permissions?: SocialPermissions;
+  accounts?: OrganizationSocialAccountPublic[];
+}
+
 export function SocialPublishModal({
   article,
   categoryName,
+  userRole,
   adminFetch,
   onClose,
   onRefresh,
@@ -40,21 +59,71 @@ export function SocialPublishModal({
 
   const [postCopy, setPostCopy] = useState(defaultCopy);
   const [copied, setCopied] = useState(false);
-  const [connectors, setConnectors] = useState<ConnectorsStatus | null>(null);
-  const [autoPosting, setAutoPosting] = useState(false);
+  const [accounts, setAccounts] = useState<OrganizationSocialAccountPublic[]>([]);
+  const [permissions, setPermissions] = useState<SocialPermissions | null>(null);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
+  const [confirmRepublish, setConfirmRepublish] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastResults, setLastResults] = useState<
+    Array<{ accountName: string; platform: string; ok: boolean; detail: string; postUrl?: string }>
+  >([]);
+
+  // Quick inline account connection for authorized admins
+  const [showQuickConnect, setShowQuickConnect] = useState(false);
+  const [newPlatform, setNewPlatform] = useState<SocialPlatform>('facebook');
+  const [newAccountName, setNewAccountName] = useState('');
+  const [newExternalId, setNewExternalId] = useState('');
+  const [newAccessToken, setNewAccessToken] = useState('');
+  const [connectingAccount, setConnectingAccount] = useState(false);
+
+  const alreadyPublishedByAccount = useMemo(() => {
+    const map = new Map<string, { at: string; by: string; postUrl?: string }>();
+    for (const d of article.socialDispatches || []) {
+      if (d.mode === 'auto_api' && d.status !== 'echec' && d.accountId && !map.has(d.accountId)) {
+        map.set(d.accountId, {
+          at: d.dispatchedAt,
+          by: d.dispatchedByName || d.dispatchedByEmail || 'Administrateur',
+          postUrl: d.postUrl,
+        });
+      }
+    }
+    return map;
+  }, [article.socialDispatches]);
+
+  const loadConnectors = useCallback(async () => {
+    try {
+      const res = await adminFetch('/api/admin/social/connectors');
+      if (res.ok) {
+        const data = (await res.json()) as ConnectorsResponse;
+        const loadedAccounts = (data.accounts || []).filter((a) => a.active);
+        setAccounts(loadedAccounts);
+        if (data.permissions) setPermissions(data.permissions);
+        setSelectedAccountIds(
+          loadedAccounts
+            .filter((a) => !alreadyPublishedByAccount.has(a.id))
+            .map((a) => a.id),
+        );
+      }
+    } catch {
+      // Ignore transient load errors
+    }
+  }, [adminFetch, alreadyPublishedByAccount]);
 
   useEffect(() => {
-    let active = true;
-    adminFetch('/api/admin/social/connectors')
-      .then((res) => (res.ok ? (res.json() as Promise<ConnectorsStatus>) : null))
-      .then((data) => {
-        if (active && data) setConnectors(data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [adminFetch]);
+    void loadConnectors();
+  }, [loadConnectors]);
+
+  const canConnect =
+    permissions?.canConnectAccounts ?? (userRole === 'super_admin' || userRole === 'admin');
+  const canPublishDirect =
+    permissions?.canPublishDirect ?? (userRole === 'super_admin' || userRole === 'admin');
+  const canSubmitRequest = permissions?.canScheduleOrSubmit ?? true;
+
+  const toggleAccount = (accountId: string) => {
+    setSelectedAccountIds((prev) =>
+      prev.includes(accountId) ? prev.filter((id) => id !== accountId) : [...prev, accountId],
+    );
+  };
 
   const handleCopy = async () => {
     try {
@@ -66,96 +135,119 @@ export function SocialPublishModal({
     }
   };
 
-  const recordManualShare = async (
-    platform: 'facebook' | 'linkedin' | 'twitter' | 'whatsapp',
-    shareUrl: string,
-  ) => {
-    // Open official composer in a new tab via anchor/navigation-safe link behavior
-    const link = document.createElement('a');
-    link.href = shareUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.click();
-
-    await adminFetch(`/api/admin/articles/${article.id}/publish-social`, {
-      method: 'POST',
-      body: JSON.stringify({
-        mode: 'manuel',
-        platform,
-        customMessage: postCopy,
-      }),
-    });
-    await onRefresh();
-  };
-
-  const handleAutoPublish = async () => {
-    setAutoPosting(true);
+  const handleDirectPublish = async () => {
+    if (selectedAccountIds.length === 0) {
+      notify('Sélectionnez au moins un compte social officiel.', true);
+      return;
+    }
+    setSubmitting(true);
+    setLastResults([]);
     try {
       const res = await adminFetch(`/api/admin/articles/${article.id}/publish-social`, {
         method: 'POST',
         body: JSON.stringify({
           mode: 'auto_api',
+          accountIds: selectedAccountIds,
           customMessage: postCopy,
+          confirmRepublish,
         }),
       });
       const json = (await res.json()) as {
         error?: string;
-        results?: Array<{ platform: string; ok: boolean; detail: string }>;
+        results?: Array<{
+          accountName: string;
+          platform: string;
+          ok: boolean;
+          detail: string;
+          postUrl?: string;
+        }>;
       };
       if (!res.ok) {
-        notify(json.error || 'Aucun connecteur API configuré côté serveur.', true);
+        notify(json.error || 'Échec lors de la diffusion.', true);
         return;
       }
-      const successes = (json.results || []).filter((r) => r.ok).map((r) => r.platform);
-      const failures = (json.results || []).filter((r) => !r.ok);
+      const results = json.results || [];
+      setLastResults(results);
+      const successes = results.filter((r) => r.ok).map((r) => r.accountName);
+      const failures = results.filter((r) => !r.ok);
       if (successes.length > 0) {
-        notify(`Publié automatiquement sur : ${successes.join(', ')}.`);
+        notify(`Publié en direct sur : ${successes.join(', ')}.`);
       }
       if (failures.length > 0) {
-        notify(failures.map((f) => `${f.platform}: ${f.detail}`).join(' | '), true);
+        notify(failures.map((f) => `${f.accountName}: ${f.detail}`).join(' | '), true);
       }
       await onRefresh();
     } finally {
-      setAutoPosting(false);
+      setSubmitting(false);
     }
   };
 
-  const anyConnectorActive = Boolean(
-    connectors?.facebookConfigured || connectors?.linkedinConfigured || connectors?.webhookConfigured,
-  );
+  const handleSubmitRequest = async () => {
+    if (selectedAccountIds.length === 0) {
+      notify('Sélectionnez au moins un réseau social cible.', true);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await adminFetch(`/api/admin/articles/${article.id}/publish-social-request`, {
+        method: 'POST',
+        body: JSON.stringify({
+          accountIds: selectedAccountIds,
+          customMessage: postCopy,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        notify(json.error || 'Impossible de soumettre la demande.', true);
+        return;
+      }
+      notify('Demande de diffusion soumise au Super Administrateur pour validation.');
+      await onRefresh();
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-  const shareTargets: Array<{
-    id: 'facebook' | 'linkedin' | 'twitter' | 'whatsapp';
-    label: string;
-    href: string;
-  }> = [
-    {
-      id: 'facebook',
-      label: 'Publier sur Facebook',
-      href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(articleUrl)}&quote=${encodeURIComponent(postCopy)}`,
-    },
-    {
-      id: 'linkedin',
-      label: 'Publier sur LinkedIn',
-      href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(articleUrl)}`,
-    },
-    {
-      id: 'twitter',
-      label: 'Publier sur X',
-      href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${article.title}\n\n${articleUrl}`)}`,
-    },
-    {
-      id: 'whatsapp',
-      label: 'Partager sur WhatsApp',
-      href: `https://wa.me/?text=${encodeURIComponent(postCopy)}`,
-    },
-  ];
+  const handleQuickConnect = async (e: FormEvent) => {
+    e.preventDefault();
+    setConnectingAccount(true);
+    try {
+      const payload: Record<string, unknown> = {
+        platform: newPlatform,
+        accountName: newAccountName.trim(),
+        externalId: newExternalId.trim(),
+      };
+      if (newPlatform !== 'webhook') {
+        payload.accessToken = newAccessToken.trim();
+      }
+      const res = await adminFetch('/api/admin/social/accounts', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        notify(json.error || 'Connexion refusée par la plateforme.', true);
+        return;
+      }
+      setNewAccountName('');
+      setNewExternalId('');
+      setNewAccessToken('');
+      setShowQuickConnect(false);
+      notify('Compte officiel vérifié et ajouté pour toute l’organisation OSEF-RDC.');
+      await Promise.all([loadConnectors(), onRefresh()]);
+    } finally {
+      setConnectingAccount(false);
+    }
+  };
+
+  const selectedHasDuplicate = selectedAccountIds.some((id) => alreadyPublishedByAccount.has(id));
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Diffuser l'article sur les réseaux sociaux"
+      aria-label="Diffuser l'article sur les réseaux sociaux OSEF-RDC"
       className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
     >
       <div className="bg-white border border-slate-200 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
@@ -163,7 +255,7 @@ export function SocialPublishModal({
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-[#1B6B4A]" />
             <h2 className="font-serif text-lg font-semibold text-[#0F3460]">
-              Diffuser l’article sur les réseaux sociaux
+              Diffusion sur les comptes officiels OSEF-RDC
             </h2>
           </div>
           <button
@@ -176,18 +268,240 @@ export function SocialPublishModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
-          {!article.published && (
+        <div className="p-6 space-y-5">
+          {!article.published && canPublishDirect && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 text-xs text-amber-900">
-              Cet article est actuellement en brouillon. Publiez-le sur le site avant de partager son lien public afin que les visiteurs puissent le consulter.
+              Cet article est en brouillon ou en attente de validation. Publiez-le d’abord sur le site pour lancer sa diffusion directe.
             </div>
           )}
 
-          {/* Canonical link & editable social post text */}
+          {/* Organization Connected Accounts Selector */}
+          <div className="rounded-xl border border-[#1B6B4A]/25 bg-[#E8F3EE]/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#0F3460]">
+                Comptes sociaux autorisés de l’organisation ({accounts.length})
+              </p>
+              {canConnect && (
+                <button
+                  type="button"
+                  onClick={() => setShowQuickConnect((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#0F3460] hover:bg-slate-50 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {showQuickConnect ? 'Masquer' : 'Connecter un compte'}
+                </button>
+              )}
+            </div>
+
+            {accounts.length === 0 ? (
+              <p className="text-xs text-slate-700 leading-relaxed">
+                Aucun compte social officiel actif n’est accessible à votre profil. Connectez un compte dans l’onglet{' '}
+                <strong>Réseaux sociaux</strong> ou demandez l’accès au Super Administrateur.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {accounts.map((acc) => {
+                  const prev = alreadyPublishedByAccount.get(acc.id);
+                  const checked = selectedAccountIds.includes(acc.id);
+                  return (
+                    <label
+                      key={acc.id}
+                      className={`flex items-start justify-between gap-3 rounded-lg border bg-white px-3.5 py-2.5 cursor-pointer transition-colors ${
+                        checked ? 'border-[#1B6B4A]' : 'border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleAccount(acc.id)}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <SocialPlatformIcon platform={acc.platform} className="w-4 h-4 shrink-0" />
+                            <span className="text-xs font-semibold text-[#0F3460] truncate">
+                              {acc.accountName}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              ({SOCIAL_PLATFORM_LABELS[acc.platform]})
+                            </span>
+                          </div>
+                          {prev && (
+                            <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              Déjà publié le {prev.at.slice(0, 16).replace('T', ' ')} par {prev.by}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {prev?.postUrl && (
+                        <a
+                          href={prev.postUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F3460] hover:underline shrink-0"
+                        >
+                          Post
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedHasDuplicate && canPublishDirect && (
+              <label className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmRepublish}
+                  onChange={(e) => setConfirmRepublish(e.target.checked)}
+                  className="h-4 w-4 rounded border-amber-400"
+                />
+                <span>
+                  Autoriser une nouvelle publication sur les comptes déjà diffusés (anti-doublon)
+                </span>
+              </label>
+            )}
+
+            {accounts.length > 0 && (
+              <div className="pt-1">
+                {canPublishDirect ? (
+                  <button
+                    type="button"
+                    disabled={
+                      submitting ||
+                      !article.published ||
+                      selectedAccountIds.length === 0 ||
+                      (selectedHasDuplicate && !confirmRepublish)
+                    }
+                    onClick={handleDirectPublish}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1B6B4A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#15573C] disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                    {submitting
+                      ? 'Publication directe en cours...'
+                      : `Publier maintenant sur ${selectedAccountIds.length} compte(s) sélectionné(s)`}
+                  </button>
+                ) : canSubmitRequest ? (
+                  <button
+                    type="button"
+                    disabled={submitting || selectedAccountIds.length === 0}
+                    onClick={handleSubmitRequest}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F3460] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0A2545] disabled:opacity-50 cursor-pointer"
+                  >
+                    <Clock className="w-4 h-4" />
+                    {submitting
+                      ? 'Envoi en validation...'
+                      : 'Soumettre cette diffusion pour validation (Super Admin)'}
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </div>
+
+          {/* Live Results After Dispatch */}
+          {lastResults.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2">
+              <p className="text-xs font-semibold text-[#0F3460]">Résultat réel des API sociales :</p>
+              <ul className="space-y-1.5 text-xs">
+                {lastResults.map((r, i) => (
+                  <li key={`${r.accountName}-${i}`} className="flex items-center justify-between gap-2">
+                    <span className={r.ok ? 'text-[#1B6B4A] font-medium' : 'text-red-600 font-medium'}>
+                      {r.ok ? <CheckCircle2 className="inline w-3.5 h-3.5 mr-1" /> : null}
+                      {r.accountName} ({r.platform}) : {r.detail}
+                    </span>
+                    {r.postUrl && (
+                      <a
+                        href={r.postUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#0F3460] hover:underline shrink-0"
+                      >
+                        Ouvrir
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Quick Inline Org Account Connect (for authorized Admins) */}
+          {showQuickConnect && canConnect && (
+            <form
+              onSubmit={handleQuickConnect}
+              className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-4 space-y-3"
+            >
+              <p className="text-xs font-semibold text-[#0F3460]">
+                Connecter un compte officiel OSEF-RDC (vérifié en direct côté serveur)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={newPlatform}
+                  onChange={(e) => setNewPlatform(e.target.value as SocialPlatform)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  <option value="facebook">Facebook Page</option>
+                  <option value="instagram">Instagram Business</option>
+                  <option value="linkedin">LinkedIn Organisation</option>
+                  <option value="twitter">X / Twitter</option>
+                  <option value="webhook">Webhook Make / Zapier</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Nom officiel (ex. Page OSEF-RDC)"
+                  value={newAccountName}
+                  onChange={(e) => setNewAccountName(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder={
+                    newPlatform === 'webhook'
+                      ? 'https://hook...'
+                      : newPlatform === 'linkedin'
+                        ? 'urn:li:organization:...'
+                        : 'ID Page / Compte'
+                  }
+                  value={newExternalId}
+                  onChange={(e) => setNewExternalId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+                {newPlatform !== 'webhook' && (
+                  <input
+                    type="password"
+                    required
+                    placeholder="Jeton d'accès API"
+                    value={newAccessToken}
+                    onChange={(e) => setNewAccessToken(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                )}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={connectingAccount}
+                  className="rounded-lg bg-[#0F3460] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A2545] cursor-pointer"
+                >
+                  {connectingAccount ? 'Vérification API...' : 'Vérifier & Connecter'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Post Message & Copy */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="social-copy" className="text-xs font-semibold text-[#0F3460]">
-                Texte prêt à publier (incluant le lien officiel de l’article)
+                Texte de publication envoyé aux réseaux
               </label>
               <button
                 type="button"
@@ -200,7 +514,7 @@ export function SocialPublishModal({
             </div>
             <textarea
               id="social-copy"
-              rows={7}
+              rows={5}
               value={postCopy}
               onChange={(e) => setPostCopy(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-xs text-slate-800 leading-relaxed focus:border-[#0F3460] focus:outline-none"
@@ -210,74 +524,33 @@ export function SocialPublishModal({
             </p>
           </div>
 
-          {/* 1-Click Direct Publication */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Publication directe en 1 clic sur vos pages
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {shareTargets.map((target) => (
-                <button
-                  key={target.id}
-                  type="button"
-                  onClick={() => recordManualShare(target.id, target.href)}
-                  className="inline-flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-[#0F3460] hover:border-[#0F3460] hover:bg-white transition-colors cursor-pointer"
-                >
-                  <span>{target.label}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Automatic Server-Side Publishing */}
-          <div className="border-t border-slate-200 pt-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Diffusion automatique API / Webhook serveur
-              </h3>
-              {connectors && (
-                <span className="text-xs text-slate-600">
-                  Facebook API : {connectors.facebookConfigured ? 'Actif' : 'Non configuré'} · LinkedIn API :{' '}
-                  {connectors.linkedinConfigured ? 'Actif' : 'Non configuré'} · Webhook :{' '}
-                  {connectors.webhookConfigured ? 'Actif' : 'Non configuré'}
-                </span>
-              )}
-            </div>
-
-            {anyConnectorActive ? (
-              <button
-                type="button"
-                disabled={autoPosting || !article.published}
-                onClick={handleAutoPublish}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#1B6B4A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#15573C] disabled:opacity-50 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                {autoPosting
-                  ? 'Envoi vers les pages connectées...'
-                  : 'Publier automatiquement sur les connecteurs actifs'}
-              </button>
-            ) : (
-              <p className="text-xs text-slate-600 bg-[#F8FAFC] border border-slate-200 rounded-lg p-3.5 leading-relaxed">
-                Pour automatiser la republication en arrière-plan dès qu’un article est publié sur le site, ajoutez vos clés de page dans les variables d’environnement serveur (<code className="font-mono">FB_PAGE_ID</code> / <code className="font-mono">FB_PAGE_ACCESS_TOKEN</code>, <code className="font-mono">LINKEDIN_ORG_URN</code> / <code className="font-mono">LINKEDIN_ACCESS_TOKEN</code> ou un webhook Make/Zapier/n8n via <code className="font-mono">SOCIAL_WEBHOOK_URL</code>). En attendant, utilisez les boutons de publication directe en 1 clic ci-dessus.
-              </p>
-            )}
-          </div>
-
-          {/* Dispatch History */}
+          {/* Article Dispatch Traceability History */}
           {article.socialDispatches && article.socialDispatches.length > 0 && (
             <div className="border-t border-slate-200 pt-4 space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Historique de diffusion de cet article
+                Traçabilité des diffusions de cet article
               </h3>
               <ul className="space-y-1.5 text-xs text-slate-600">
-                {article.socialDispatches.slice(0, 6).map((d) => (
-                  <li key={d.id} className="flex items-center justify-between">
-                    <span>
-                      {d.platform} ({d.mode === 'auto_api' ? 'Automatique API' : 'Direct'})
+                {article.socialDispatches.slice(0, 8).map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <SocialPlatformIcon platform={d.platform} className="w-3.5 h-3.5" />
+                      <strong className="text-[#0F3460]">{d.accountName || d.platform}</strong>
+                      <span>· {d.status === 'echec' ? 'Échec' : 'Publié'}</span>
+                      {d.dispatchedByName && <span>par {d.dispatchedByName}</span>}
                     </span>
-                    <span className="font-mono tabular-nums text-slate-500">
+                    <span className="flex items-center gap-2 font-mono tabular-nums text-slate-500">
                       {d.dispatchedAt.slice(0, 16).replace('T', ' ')}
+                      {d.postUrl && (
+                        <a
+                          href={d.postUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#0F3460] font-sans font-semibold hover:underline inline-flex items-center gap-0.5"
+                        >
+                          Voir <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </span>
                   </li>
                 ))}

@@ -4,6 +4,12 @@ import { CheckCircle2, Mail, MapPin, Phone, ShieldAlert } from 'lucide-react';
 import { PublicLayout } from '../components/Layout';
 import { PageHeroBanner } from '../components/PageHeroBanner';
 import { SeoHead } from '../components/SeoHead';
+import {
+  FacebookBrandIcon,
+  LinkedInBrandIcon,
+  WhatsAppBrandIcon,
+  XBrandIcon,
+} from '../components/SocialBrandIcons';
 import { useSiteData } from '../context/SiteContext';
 
 export function ContactPage() {
@@ -151,47 +157,56 @@ export function ContactPage() {
                 <p>Direction Exécutive : {settings?.executiveDirector || 'Mme KAJURU KASISI Alice'}</p>
                 {settings?.socialLinks &&
                   Object.values(settings.socialLinks).some((v) => v && v.trim() !== '') && (
-                    <div className="flex flex-wrap gap-3 pt-1">
-                      {settings.socialLinks.facebook && (
-                        <a
-                          href={settings.socialLinks.facebook}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#0F3460] font-medium hover:underline"
-                        >
-                          Facebook
-                        </a>
-                      )}
-                      {settings.socialLinks.linkedin && (
-                        <a
-                          href={settings.socialLinks.linkedin}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#0F3460] font-medium hover:underline"
-                        >
-                          LinkedIn
-                        </a>
-                      )}
-                      {settings.socialLinks.twitter && (
-                        <a
-                          href={settings.socialLinks.twitter}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#0F3460] font-medium hover:underline"
-                        >
-                          X / Twitter
-                        </a>
-                      )}
-                      {settings.socialLinks.whatsapp && (
-                        <a
-                          href={settings.socialLinks.whatsapp}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#0F3460] font-medium hover:underline"
-                        >
-                          WhatsApp
-                        </a>
-                      )}
+                    <div className="pt-2 space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Suivez OSEF-RDC
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {settings.socialLinks.facebook && (
+                          <a
+                            href={settings.socialLinks.facebook}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F3460] hover:border-[#1877F2]/40 hover:bg-[#1877F2]/5 transition-colors"
+                          >
+                            <FacebookBrandIcon className="w-3.5 h-3.5 text-[#1877F2]" />
+                            <span>Facebook</span>
+                          </a>
+                        )}
+                        {settings.socialLinks.linkedin && (
+                          <a
+                            href={settings.socialLinks.linkedin}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F3460] hover:border-[#0A66C2]/40 hover:bg-[#0A66C2]/5 transition-colors"
+                          >
+                            <LinkedInBrandIcon className="w-3.5 h-3.5 text-[#0A66C2]" />
+                            <span>LinkedIn</span>
+                          </a>
+                        )}
+                        {settings.socialLinks.twitter && (
+                          <a
+                            href={settings.socialLinks.twitter}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F3460] hover:border-slate-400 hover:bg-slate-100 transition-colors"
+                          >
+                            <XBrandIcon className="w-3.5 h-3.5 text-slate-900" />
+                            <span>X</span>
+                          </a>
+                        )}
+                        {settings.socialLinks.whatsapp && (
+                          <a
+                            href={settings.socialLinks.whatsapp}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F3460] hover:border-[#25D366]/50 hover:bg-[#25D366]/10 transition-colors"
+                          >
+                            <WhatsAppBrandIcon className="w-3.5 h-3.5 text-[#16A34A]" />
+                            <span>WhatsApp</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
                   )}
               </div>

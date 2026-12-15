@@ -1,8 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Mail, MapPin, Menu, Phone, X } from 'lucide-react';
+import { HeartHandshake, Mail, MapPin, Menu, Phone, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteContext';
 import { BrandMark } from './BrandMark';
+import {
+  FacebookBrandIcon,
+  LinkedInBrandIcon,
+  WhatsAppBrandIcon,
+  XBrandIcon,
+} from './SocialBrandIcons';
 
 export function PublicLayout({
   children,
@@ -108,13 +114,20 @@ export function PublicLayout({
             ))}
           </nav>
 
-          {/* Zone 3: Always-visible Contact CTA + Menu Drawer Trigger (Domaines, Galerie, Zones) */}
-          <div className="relative flex items-center gap-2 shrink-0">
+          {/* Zone 3: Always-visible Faire un don + Contact CTA + Menu Drawer Trigger */}
+          <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link
+              to="/faire-un-don"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F5B82E] px-2.5 py-1.5 sm:px-3.5 md:py-2 text-xs md:text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap shrink-0 shadow-sm"
+            >
+              <HeartHandshake className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Faire un don</span>
+            </Link>
             <Link
               to="/contact"
-              className={`inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 md:px-4 md:py-2 text-xs md:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`hidden sm:inline-flex items-center justify-center rounded-lg px-3 py-1.5 md:px-4 md:py-2 text-xs md:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                 isOverlayActive
-                  ? 'bg-[#F5B82E] text-[#081526] hover:bg-[#e5aa22]'
+                  ? 'border border-white/35 bg-white/10 text-white hover:bg-white/20'
                   : 'bg-[#0F3460] text-white hover:bg-[#0A2545]'
               }`}
             >
@@ -203,7 +216,11 @@ export function PublicLayout({
               </div>
             </div>
             <div className="border-t border-slate-100 pt-2 grid grid-cols-2 gap-1.5">
-              {[...primaryTabs, { to: '/contact', label: 'Contact', end: false }].map((item) => (
+              {[
+                ...primaryTabs,
+                { to: '/faire-un-don', label: 'Faire un don', end: false },
+                { to: '/contact', label: 'Contact', end: false },
+              ].map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -322,57 +339,73 @@ export function PublicLayout({
                   {phone}
                 </a>
               </div>
-              <div className="pt-2 flex flex-wrap items-center gap-3">
+              <div className="pt-2 flex flex-wrap items-center gap-2.5">
+                <Link
+                  to="/faire-un-don"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F5B82E] px-4 py-2 text-xs font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap"
+                >
+                  <HeartHandshake className="w-3.5 h-3.5" />
+                  Faire un don
+                </Link>
                 <Link
                   to="/contact"
-                  className="inline-flex items-center justify-center rounded-lg bg-[#1B6B4A] px-4 py-2 text-xs font-medium text-white hover:bg-[#15573C] transition-colors"
+                  className="inline-flex items-center justify-center rounded-lg bg-[#1B6B4A] px-4 py-2 text-xs font-medium text-white hover:bg-[#15573C] transition-colors whitespace-nowrap"
                 >
                   Contacter le secrétariat
                 </Link>
               </div>
               {settings?.socialLinks &&
                 Object.values(settings.socialLinks).some((v) => v && v.trim() !== '') && (
-                  <div className="pt-2 flex flex-wrap items-center gap-3 text-xs text-slate-300">
-                    {settings.socialLinks.facebook && (
-                      <a
-                        href={settings.socialLinks.facebook}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-white underline"
-                      >
-                        Facebook
-                      </a>
-                    )}
-                    {settings.socialLinks.linkedin && (
-                      <a
-                        href={settings.socialLinks.linkedin}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-white underline"
-                      >
-                        LinkedIn
-                      </a>
-                    )}
-                    {settings.socialLinks.twitter && (
-                      <a
-                        href={settings.socialLinks.twitter}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-white underline"
-                      >
-                        X
-                      </a>
-                    )}
-                    {settings.socialLinks.whatsapp && (
-                      <a
-                        href={settings.socialLinks.whatsapp}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-white underline"
-                      >
-                        WhatsApp
-                      </a>
-                    )}
+                  <div className="pt-3 space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Nos réseaux officiels
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-200">
+                      {settings.socialLinks.facebook && (
+                        <a
+                          href={settings.socialLinks.facebook}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 hover:bg-[#1877F2]/20 hover:border-[#1877F2]/50 hover:text-white transition-colors"
+                        >
+                          <FacebookBrandIcon className="w-3.5 h-3.5 text-[#60A5FA]" />
+                          <span>Facebook</span>
+                        </a>
+                      )}
+                      {settings.socialLinks.linkedin && (
+                        <a
+                          href={settings.socialLinks.linkedin}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 hover:bg-[#0A66C2]/20 hover:border-[#0A66C2]/50 hover:text-white transition-colors"
+                        >
+                          <LinkedInBrandIcon className="w-3.5 h-3.5 text-[#38BDF8]" />
+                          <span>LinkedIn</span>
+                        </a>
+                      )}
+                      {settings.socialLinks.twitter && (
+                        <a
+                          href={settings.socialLinks.twitter}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 hover:bg-white/15 hover:border-white/35 hover:text-white transition-colors"
+                        >
+                          <XBrandIcon className="w-3.5 h-3.5 text-slate-100" />
+                          <span>X</span>
+                        </a>
+                      )}
+                      {settings.socialLinks.whatsapp && (
+                        <a
+                          href={settings.socialLinks.whatsapp}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 hover:bg-[#25D366]/20 hover:border-[#25D366]/50 hover:text-white transition-colors"
+                        >
+                          <WhatsAppBrandIcon className="w-3.5 h-3.5 text-[#4ADE80]" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
             </div>

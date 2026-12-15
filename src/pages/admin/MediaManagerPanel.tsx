@@ -17,6 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { SafeImage } from '../../components/SafeImage';
+import { autoOptimizeImageFile } from '../../utils/imageOptimizer';
 import type {
   GalleryActivityType,
   GalleryItem,
@@ -152,18 +153,19 @@ export function MediaManagerPanel({
       /\.(png|jpe?g|webp)$/i.test(f.name),
     );
     if (validFiles.length === 0) {
-      notify('Sélectionnez des images PNG, JPG ou WEBP (max 5 Mo par image).', true);
+      notify('Sélectionnez des images PNG, JPG ou WEBP.', true);
       return;
     }
     setBatchUploading(true);
     let successCount = 0;
     try {
       for (const file of validFiles) {
-        const url = await onUploadFile(file);
+        const optimized = await autoOptimizeImageFile(file);
+        const url = await onUploadFile(optimized);
         if (url) successCount += 1;
       }
       if (successCount > 0) {
-        notify(`${successCount} photo(s) ajoutée(s) à la médiathèque.`);
+        notify(`${successCount} photo(s) redimensionnée(s) et ajoutée(s) à la médiathèque.`);
         await loadLibrary();
       }
     } finally {

@@ -143,10 +143,17 @@ export function HomePage() {
               <p className="text-sm sm:text-lg text-slate-100 leading-relaxed max-w-xl">
                 {settings?.heroSubtitle}
               </p>
-              <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-1 sm:pt-2">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1 sm:pt-2">
+                <Link
+                  to="/faire-un-don"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#F5B82E] px-5 py-2.5 sm:px-6 sm:py-3 text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap shrink-0 shadow-sm"
+                >
+                  <HeartHandshake className="w-4 h-4" />
+                  Faire un don
+                </Link>
                 <Link
                   to="/a-propos"
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#F5B82E] px-5 py-2.5 sm:px-6 sm:py-3 text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#1B6B4A] px-5 py-2.5 sm:px-6 sm:py-3 text-sm font-semibold text-white hover:bg-[#15573C] transition-colors whitespace-nowrap shrink-0"
                 >
                   Découvrir OSEF-RDC
                   <ArrowRight className="w-4 h-4" />
@@ -369,7 +376,7 @@ export function HomePage() {
                   <SafeImage
                     src={item.mediaUrl}
                     alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                    className="w-full h-full object-cover object-top group-hover:scale-[1.04] transition-transform duration-300"
                     fallbackTitle={item.title}
                   />
                   <div
@@ -481,7 +488,7 @@ export function HomePage() {
                         <SafeImage
                           src={art.coverImageUrl}
                           alt={art.title}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover object-top"
                           fallbackTitle={art.title}
                         />
                       </div>
@@ -589,15 +596,22 @@ export function HomePage() {
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
+                to="/faire-un-don"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#F5B82E] px-5 py-2.5 text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors whitespace-nowrap"
+              >
+                <HeartHandshake className="w-4 h-4" />
+                Faire un don
+              </Link>
+              <Link
                 to="/contact?type=partenariat"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#F5B82E] px-5 py-2.5 text-sm font-semibold text-[#081526] hover:bg-[#e5aa22] transition-colors"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#1B6B4A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#15573C] transition-colors whitespace-nowrap"
               >
                 Écrire à la Direction Exécutive
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/a-propos#gouvernance_equipe"
-                className="inline-flex items-center rounded-lg border border-white/35 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10 transition-colors"
+                className="inline-flex items-center rounded-lg border border-white/35 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap"
               >
                 Gouvernance
               </Link>

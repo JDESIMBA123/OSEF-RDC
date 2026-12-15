@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   Eye,
@@ -9,10 +11,12 @@ import {
   Handshake,
   KeyRound,
   Link2,
+  LogOut,
   Mail,
   Pencil,
   Plus,
   Send,
+  ShieldCheck,
   Trash2,
   Upload,
   UserCheck,
@@ -27,11 +31,17 @@ import type {
   DocumentItem,
   GalleryActivityType,
   GalleryItem,
+  IntegrationConnectorStatus,
+  NewsletterCampaign,
   NewsletterSubscriber,
+  OrganizationSocialAccountPublic,
   PartnerCategory,
   PartnerItem,
   ProjectItem,
   SiteSettings,
+  SocialDispatchHistoryEntry,
+  SocialPermissions,
+  SocialPublishRequest,
   UserRole,
   ZoneLocality,
 } from '../../types/osef';
@@ -55,6 +65,12 @@ export interface AdminOverviewPayload {
   zones: ZoneLocality[];
   messages: ContactMessage[];
   subscribers: NewsletterSubscriber[];
+  newsletterCampaigns?: NewsletterCampaign[];
+  connectorStatus?: IntegrationConnectorStatus;
+  currentUserPermissions?: SocialPermissions;
+  socialAccounts?: OrganizationSocialAccountPublic[];
+  socialPublishRequests?: SocialPublishRequest[];
+  socialDispatchHistory?: SocialDispatchHistoryEntry[];
   users: AdminUserPublic[];
   erpBlueprint: ErpModule[];
 }
@@ -62,6 +78,7 @@ export interface AdminOverviewPayload {
 interface HelperProps {
   overview: AdminOverviewPayload;
   userRole: UserRole;
+  currentUserId?: string;
   adminFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onUploadFile: (file: File) => Promise<string | null>;
   onRefresh: () => Promise<void>;
@@ -1031,7 +1048,13 @@ export function MessagesAndNewsletterPanel({
   );
 }
 
-export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperProps) {
+export function UsersPanel({
+  overview,
+  currentUserId,
+  adminFetch,
+  onRefresh,
+  notify,
+}: HelperProps) {
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<UserRole>('editor');
@@ -1049,6 +1072,75 @@ export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperPr
   } | null>(null);
   const [issuedReset, setIssuedReset] = useState<{ email: string; token: string } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [editingPermsUserId, setEditingPermsUserId] = useState<string | null>(null);
+  const [permsDraft, setPermsDraft] = useState<SocialPermissions | null>(null);
+  const [savingPerms, setSavingPerms] = useState(false);
+
+  const openPermsEditor = (u: AdminUserPublic) => {
+    if (editingPermsUserId === u.id) {
+      setEditingPermsUserId(null);
+      setPermsDraft(null);
+      return;
+    }
+    const defaultsByRole: Record<UserRole, SocialPermissions> = {
+      super_admin: {
+        canConnectAccounts: true,
+        canPublishDirect: true,
+        canScheduleOrSubmit: true,
+        canManagePermissions: true,
+        canViewAllHistory: true,
+        allowedSocialAccountIds: 'all',
+      },
+      admin: {
+        canConnectAccounts: true,
+        canPublishDirect: true,
+        canScheduleOrSubmit: true,
+        canManagePermissions: false,
+        canViewAllHistory: true,
+        allowedSocialAccountIds: 'all',
+      },
+      comm_manager: {
+        canConnectAccounts: false,
+        canPublishDirect: false,
+        canScheduleOrSubmit: true,
+        canManagePermissions: false,
+        canViewAllHistory: true,
+        allowedSocialAccountIds: 'all',
+      },
+      editor: {
+        canConnectAccounts: false,
+        canPublishDirect: false,
+        canScheduleOrSubmit: true,
+        canManagePermissions: false,
+        canViewAllHistory: false,
+        allowedSocialAccountIds: 'all',
+      },
+    };
+    setEditingPermsUserId(u.id);
+    setPermsDraft(u.socialPermissions ? { ...u.socialPermissions } : { ...defaultsByRole[u.role] });
+  };
+
+  const saveUserSocialPerms = async (userId: string) => {
+    if (!permsDraft) return;
+    setSavingPerms(true);
+    try {
+      const res = await adminFetch(`/api/admin/users/${userId}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ socialPermissions: permsDraft }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        notify(json.error || 'Erreur lors de la sauvegarde des permissions.', true);
+        return;
+      }
+      notify('Permissions sociales et accès aux Pages mis à jour.');
+      setEditingPermsUserId(null);
+      setPermsDraft(null);
+      await onRefresh();
+    } finally {
+      setSavingPerms(false);
+    }
+  };
 
   const buildAbsoluteInviteLink = (invitePath: string) => {
     if (typeof window === 'undefined') return invitePath;
@@ -1085,7 +1177,7 @@ export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperPr
       });
       setInviteName('');
       setInviteEmail('');
-      notify("Lien d'invitation généré (valable 48h).");
+      notify("Lien d'invitation généré (valable 30 jours pour l'activation, puis accès permanent).");
       await onRefresh();
     } finally {
       setInviting(false);
@@ -1159,7 +1251,7 @@ export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperPr
             Inviter un personnel par lien sécurisé (Super Admin)
           </h2>
           <p className="text-xs text-slate-600 mt-1">
-            Générez un lien personnel d’activation (valable 48h) à envoyer à un membre de l’équipe pour qu’il définisse son propre mot de passe.
+            Générez un lien personnel d’activation (valable 30 jours) à envoyer à un membre de l’équipe. Une fois activé, son accès reste permanent jusqu’à ce que vous le déconnectiez ou le désactiviez ici.
           </p>
         </div>
 
@@ -1208,10 +1300,10 @@ export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperPr
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-semibold text-sm text-[#0F3460]">
-                Lien personnel d’activation prêt pour {issuedInvite.email} (valable 48h)
+                Lien personnel d’activation prêt pour {issuedInvite.email} (valable 30 jours)
               </p>
               <p className="text-xs text-slate-600">
-                Transmettez ce lien au collaborateur par email ou WhatsApp pour qu’il active son accès.
+                Transmettez ce lien au collaborateur par email ou WhatsApp pour qu’il active son accès permanent.
               </p>
             </div>
             <button
@@ -1251,7 +1343,7 @@ export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperPr
               href={`mailto:${encodeURIComponent(issuedInvite.email)}?subject=${encodeURIComponent(
                 'Invitation Administration OSEF-RDC',
               )}&body=${encodeURIComponent(
-                `Bonjour,\n\nLe Super Administrateur d'OSEF-RDC a approuvé votre accès. Cliquez sur ce lien pour définir votre mot de passe et accéder au tableau de bord :\n\n${issuedInvite.link}\n\n(Lien valable 48 heures)`,
+                `Bonjour,\n\nLe Super Administrateur d'OSEF-RDC a approuvé votre accès. Cliquez sur ce lien pour définir votre mot de passe et accéder au tableau de bord :\n\n${issuedInvite.link}\n\n(Lien d'activation valable 30 jours — votre compte reste ensuite actif en permanence)`,
               )}`}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-[#0F3460] hover:bg-slate-50 shrink-0"
             >
@@ -1403,92 +1495,313 @@ export function UsersPanel({ overview, adminFetch, onRefresh, notify }: HelperPr
           </h3>
         </div>
         <div className="divide-y divide-slate-200">
-          {staffUsers.map((u) => (
-            <div key={u.id} className="px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="font-semibold text-sm text-[#0F3460]">{u.fullName}</p>
-                <p className="text-xs text-slate-500">
-                  {u.email} ·{' '}
-                  {u.approvalStatus === 'invited'
-                    ? 'Lien envoyé (en attente d’activation)'
-                    : u.active
-                      ? 'Actif'
-                      : 'Désactivé'}
-                </p>
+          {staffUsers.map((u) => {
+            const isEditingPerms = editingPermsUserId === u.id && permsDraft;
+            const orgAccounts = overview.socialAccounts || [];
+            return (
+              <div key={u.id} className="px-6 py-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="font-semibold text-sm text-[#0F3460]">{u.fullName}</p>
+                    <p className="text-xs text-slate-500">
+                      {u.email} ·{' '}
+                      {u.approvalStatus === 'invited'
+                        ? 'Lien envoyé (en attente d’activation)'
+                        : u.active
+                          ? 'Actif (permanent)'
+                          : 'Désactivé'}
+                      {typeof u.activeSessionsCount === 'number' && u.activeSessionsCount > 0 && (
+                        <>
+                          {' '}
+                          ·{' '}
+                          <span className="text-[#0F3460] font-medium">
+                            {u.activeSessionsCount} session{u.activeSessionsCount > 1 ? 's' : ''} active{u.activeSessionsCount > 1 ? 's' : ''}
+                          </span>
+                        </>
+                      )}
+                      {u.socialPermissions && u.role !== 'super_admin' && (
+                        <>
+                          {' '}
+                          ·{' '}
+                          <span className="text-[#1B6B4A] font-medium">
+                            {u.socialPermissions.canPublishDirect
+                              ? 'Publication directe'
+                              : 'Validation requise'}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={u.role}
+                      onChange={async (e) => {
+                        await adminFetch(`/api/admin/users/${u.id}`, {
+                          method: 'PUT',
+                          body: JSON.stringify({ role: e.target.value }),
+                        });
+                        notify('Rôle mis à jour.');
+                        await onRefresh();
+                      }}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="super_admin">Super administrateur</option>
+                      <option value="admin">Administrateur</option>
+                      <option value="comm_manager">Responsable communication</option>
+                      <option value="editor">Éditeur</option>
+                    </select>
+                    {u.role !== 'super_admin' && (
+                      <button
+                        type="button"
+                        onClick={() => openPermsEditor(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#0F3460]/30 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F3460] hover:bg-slate-50 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#1B6B4A]" />
+                        Droits sociaux
+                        {isEditingPerms ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => approveUser(u.id, u.role)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#1B6B4A]/40 px-2.5 py-1.5 text-xs text-[#1B6B4A] hover:bg-[#E8F3EE] cursor-pointer"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Envoyer lien
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await adminFetch(`/api/admin/users/${u.id}/issue-reset-token`, {
+                          method: 'POST',
+                        });
+                        const json = (await res.json()) as { email?: string; resetToken?: string };
+                        if (res.ok && json.resetToken) {
+                          setIssuedReset({ email: json.email || u.email, token: json.resetToken });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Réinitialiser MDP
+                    </button>
+                    {u.id !== currentUserId && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await adminFetch(`/api/admin/users/${u.id}/disconnect`, {
+                            method: 'POST',
+                          });
+                          const json = (await res.json().catch(() => ({}))) as {
+                            message?: string;
+                            error?: string;
+                          };
+                          if (!res.ok) {
+                            notify(json.error || 'Impossible de déconnecter cet utilisateur.', true);
+                            return;
+                          }
+                          notify(json.message || `${u.fullName} a été déconnecté(e) immédiatement.`);
+                          await onRefresh();
+                        }}
+                        title="Déconnecter immédiatement toutes les sessions ouvertes de cet administrateur"
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        Déconnecter
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await adminFetch(`/api/admin/users/${u.id}`, {
+                          method: 'PUT',
+                          body: JSON.stringify({ active: !u.active }),
+                        });
+                        if (res.ok) {
+                          notify(
+                            u.active
+                              ? `${u.fullName} a été désactivé(e) et déconnecté(e).`
+                              : `${u.fullName} est maintenant actif(ve).`,
+                          );
+                        }
+                        await onRefresh();
+                      }}
+                      className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs cursor-pointer"
+                    >
+                      {u.active ? 'Désactiver' : 'Activer'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await adminFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
+                        if (!res.ok) {
+                          const err = (await res.json()) as { error?: string };
+                          notify(err.error || 'Suppression refusée.', true);
+                          return;
+                        }
+                        await onRefresh();
+                      }}
+                      className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {isEditingPerms && permsDraft && (
+                  <div className="rounded-xl border border-[#1B6B4A]/25 bg-[#F8FAFC] p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#0F3460]">
+                        Autorisations réseaux sociaux pour {u.fullName}
+                      </p>
+                      <span className="text-[11px] text-slate-500">
+                        Retirer un droit ne supprime jamais les comptes officiels OSEF-RDC
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={permsDraft.canConnectAccounts}
+                          onChange={(e) =>
+                            setPermsDraft({ ...permsDraft, canConnectAccounts: e.target.checked })
+                          }
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        <span>Connecter des comptes sociaux</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={permsDraft.canPublishDirect}
+                          onChange={(e) =>
+                            setPermsDraft({ ...permsDraft, canPublishDirect: e.target.checked })
+                          }
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        <span>Publier directement (articles &amp; réseaux)</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={permsDraft.canScheduleOrSubmit}
+                          onChange={(e) =>
+                            setPermsDraft({ ...permsDraft, canScheduleOrSubmit: e.target.checked })
+                          }
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        <span>Préparer &amp; soumettre pour validation</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={permsDraft.canViewAllHistory}
+                          onChange={(e) =>
+                            setPermsDraft({ ...permsDraft, canViewAllHistory: e.target.checked })
+                          }
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        <span>Consulter tout l’historique org.</span>
+                      </label>
+                    </div>
+
+                    <div className="border-t border-slate-200 pt-3 space-y-2 text-xs">
+                      <p className="font-medium text-slate-700">Pages et réseaux sociaux autorisés :</p>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`scope-${u.id}`}
+                            checked={permsDraft.allowedSocialAccountIds === 'all'}
+                            onChange={() =>
+                              setPermsDraft({ ...permsDraft, allowedSocialAccountIds: 'all' })
+                            }
+                          />
+                          <span>Tous les comptes officiels de l’organisation</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`scope-${u.id}`}
+                            checked={Array.isArray(permsDraft.allowedSocialAccountIds)}
+                            onChange={() =>
+                              setPermsDraft({
+                                ...permsDraft,
+                                allowedSocialAccountIds: orgAccounts.map((a) => a.id),
+                              })
+                            }
+                          />
+                          <span>Sélection personnalisée de Pages</span>
+                        </label>
+                      </div>
+
+                      {Array.isArray(permsDraft.allowedSocialAccountIds) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-2">
+                          {orgAccounts.length === 0 ? (
+                            <p className="text-slate-500">Aucun compte social connecté pour l’instant.</p>
+                          ) : (
+                            orgAccounts.map((acc) => {
+                              const selectedIds = Array.isArray(permsDraft.allowedSocialAccountIds)
+                                ? permsDraft.allowedSocialAccountIds
+                                : [];
+                              const checked = selectedIds.includes(acc.id);
+                              return (
+                                <label
+                                  key={acc.id}
+                                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const next = e.target.checked
+                                        ? [...selectedIds, acc.id]
+                                        : selectedIds.filter((id) => id !== acc.id);
+                                      setPermsDraft({ ...permsDraft, allowedSocialAccountIds: next });
+                                    }}
+                                  />
+                                  <span className="truncate font-medium text-[#0F3460]">
+                                    {acc.accountName} ({acc.platform})
+                                  </span>
+                                </label>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPermsUserId(null);
+                          setPermsDraft(null);
+                        }}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingPerms}
+                        onClick={() => saveUserSocialPerms(u.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B6B4A] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#15573C] cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {savingPerms ? 'Enregistrement...' : 'Enregistrer les permissions'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={u.role}
-                  onChange={async (e) => {
-                    await adminFetch(`/api/admin/users/${u.id}`, {
-                      method: 'PUT',
-                      body: JSON.stringify({ role: e.target.value }),
-                    });
-                    notify('Rôle mis à jour.');
-                    await onRefresh();
-                  }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <option value="super_admin">Super administrateur</option>
-                  <option value="admin">Administrateur</option>
-                  <option value="comm_manager">Responsable communication</option>
-                  <option value="editor">Éditeur</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => approveUser(u.id, u.role)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#1B6B4A]/40 px-2.5 py-1.5 text-xs text-[#1B6B4A] hover:bg-[#E8F3EE] cursor-pointer"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  Envoyer lien
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await adminFetch(`/api/admin/users/${u.id}/issue-reset-token`, {
-                      method: 'POST',
-                    });
-                    const json = (await res.json()) as { email?: string; resetToken?: string };
-                    if (res.ok && json.resetToken) {
-                      setIssuedReset({ email: json.email || u.email, token: json.resetToken });
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  Réinitialiser MDP
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await adminFetch(`/api/admin/users/${u.id}`, {
-                      method: 'PUT',
-                      body: JSON.stringify({ active: !u.active }),
-                    });
-                    await onRefresh();
-                  }}
-                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs cursor-pointer"
-                >
-                  {u.active ? 'Désactiver' : 'Activer'}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await adminFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
-                    if (!res.ok) {
-                      const err = (await res.json()) as { error?: string };
-                      notify(err.error || 'Suppression refusée.', true);
-                      return;
-                    }
-                    await onRefresh();
-                  }}
-                  className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

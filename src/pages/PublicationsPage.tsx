@@ -5,6 +5,7 @@ import { PublicLayout } from '../components/Layout';
 import { PageHeroBanner } from '../components/PageHeroBanner';
 import { SafeImage } from '../components/SafeImage';
 import { SeoHead } from '../components/SeoHead';
+import { SocialShareBar } from '../components/SocialShareBar';
 import { useSiteData } from '../context/SiteContext';
 
 export function PublicationsPage() {
@@ -14,6 +15,7 @@ export function PublicationsPage() {
 
   const articles = data?.articles || [];
   const categories = data?.categories || [];
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -99,22 +101,25 @@ export function PublicationsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filtered.map((art) => {
                 const cat = categories.find((c) => c.id === art.categoryId);
+                const artUrl = `${origin}/publications/${art.slug}`;
                 return (
-                  <Link
+                  <article
                     key={art.id}
-                    to={`/publications/${art.slug}`}
                     className="group bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col hover:border-[#0F3460]/40 transition-colors"
                   >
-                    <div className="aspect-[16/10] bg-slate-100 overflow-hidden">
+                    <Link
+                      to={`/publications/${art.slug}`}
+                      className="aspect-[16/10] bg-slate-100 overflow-hidden block"
+                    >
                       <SafeImage
                         src={art.coverImageUrl}
                         alt={art.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover object-top"
                         fallbackTitle={art.title}
                       />
-                    </div>
+                    </Link>
                     <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
-                      <div className="space-y-2">
+                      <Link to={`/publications/${art.slug}`} className="space-y-2 block">
                         <p className="text-xs text-slate-500 flex items-center gap-2">
                           <span>{cat?.name || 'Publication'}</span>
                           <span aria-hidden="true">·</span>
@@ -127,13 +132,25 @@ export function PublicationsPage() {
                           {art.title}
                         </h2>
                         <p className="text-sm text-slate-600 line-clamp-3">{art.excerpt}</p>
+                      </Link>
+
+                      <div className="space-y-3 pt-2 border-t border-slate-100">
+                        <Link
+                          to={`/publications/${art.slug}`}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3460] hover:text-[#1B6B4A]"
+                        >
+                          Lire la publication
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                        <SocialShareBar
+                          title={art.title}
+                          url={artUrl}
+                          excerpt={art.excerpt}
+                          compact
+                        />
                       </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3460]">
-                        Lire la publication
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
                     </div>
-                  </Link>
+                  </article>
                 );
               })}
             </div>

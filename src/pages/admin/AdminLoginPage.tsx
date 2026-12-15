@@ -35,7 +35,7 @@ const REMEMBER_EMAIL_KEY = 'osef_admin_remember_email';
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { token, setSession } = useAdminAuth();
+  const { isAuthenticated, sessionChecking, setSession } = useAdminAuth();
   const { data } = useSiteData();
 
   const [darkMode, setDarkMode] = useState(false);
@@ -74,10 +74,10 @@ export function AdminLoginPage() {
   const logoSrc = data?.settings?.logoUrl?.trim() || OFFICIAL_LOGO_FALLBACK;
 
   useEffect(() => {
-    if (token) {
+    if (!sessionChecking && isAuthenticated) {
       navigate('/admin/dashboard', { replace: true });
     }
-  }, [token, navigate]);
+  }, [sessionChecking, isAuthenticated, navigate]);
 
   useEffect(() => {
     const inviteParam = searchParams.get('invite');
