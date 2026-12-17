@@ -100,7 +100,8 @@ let supabaseClient: SupabaseClient | null = null;
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
   const url = process.env['SUPABASE_URL'];
-  const serviceKey = process.env['SUPABASE_SERVICE_ROLE_KEY'];
+  const serviceKey =
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_SECRET_KEY'];
   if (!url || !serviceKey) return null;
   if (!supabaseClient) {
     supabaseClient = createClient(url, serviceKey, {
@@ -939,7 +940,10 @@ let cachedSupabaseAt = 0;
 const SUPABASE_CACHE_TTL_MS = 4000;
 
 export function isCloudDatabaseConfigured(): boolean {
-  return Boolean(process.env['SUPABASE_URL'] && process.env['SUPABASE_SERVICE_ROLE_KEY']);
+  return Boolean(
+    process.env['SUPABASE_URL'] &&
+      (process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_SECRET_KEY']),
+  );
 }
 
 /**
